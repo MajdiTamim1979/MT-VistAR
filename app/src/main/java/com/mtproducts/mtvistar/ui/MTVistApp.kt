@@ -71,7 +71,8 @@ fun MTVistApp(
     var selectedTab by remember { mutableStateOf("Home") }
     var status by remember { mutableStateOf("استورد ملف GLB لعرض مجسم ثلاثي الأبعاد حقيقي.") }
     var selectedFood by remember { mutableStateOf("🍎") }
-    var modelLocation by remember { mutableStateOf<String?>(null) }
+    val modelPrefs = remember(context) { context.getSharedPreferences("mt_vist_models", Context.MODE_PRIVATE) }
+    var modelLocation by remember { mutableStateOf(modelPrefs.getString("last_model_uri", null)) }
     var showAr by remember { mutableStateOf(false) }
     var isImporting by remember { mutableStateOf(false) }
 
@@ -82,6 +83,7 @@ fun MTVistApp(
                 status = "جارٍ التحقق من ملف النموذج..."
                 val result = withContext(Dispatchers.IO) { importGlbToPrivateStorage(context, uri) }
                 modelLocation = result.getOrNull()
+                modelLocation?.let { modelPrefs.edit().putString("last_model_uri", it).apply() }
                 status = result.fold(
                     onSuccess = { "تم استيراد GLB. اسحب بإصبعك للتدوير واستخدم القرص للتكبير." },
                     onFailure = { "تعذر استيراد النموذج: ${it.message ?: "ملف غير صالح"}" }
@@ -137,7 +139,7 @@ fun MTVistApp(
                                 Text("◇", color = Cyan, fontSize = 48.sp)
                                 Text("3D / AR VIEWPORT", color = Color.White, fontWeight = FontWeight.Bold)
                                 Text("استورد ملف GLB مستقل لعرضه بمحرك Filament", color = Color(0xFFB7C9E8), fontSize = 12.sp)
-                                Button(onClick = { modelPicker.launch(arrayOf("model/gltf-binary", "application/octet-stream")) }, enabled = !isImporting) {
+                                Button(onClick = { modelPicker.launch(arrayOf("*/*")) }, enabled = !isImporting) {
                                     Text(if (isImporting) "جارٍ الاستيراد..." else "استيراد نموذج GLB")
                                 }
                             }
@@ -163,6 +165,7 @@ fun MTVistApp(
                     OutlinedButton(
                         onClick = {
                             modelLocation = null
+                            modelPrefs.edit().remove("last_model_uri").apply()
                             showAr = false
                             status = "تم إلغاء النموذج من المشهد."
                         },
