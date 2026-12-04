@@ -44,6 +44,8 @@ import com.mtproducts.mtvistar.OrientationMode
 import com.mtproducts.mtvistar.audio.EntitySoundEngine
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -215,25 +217,34 @@ private fun CategoryPill(label: String, modifier: Modifier = Modifier) {
 
 /** Imports self-contained binary glTF only. External-resource .gltf is rejected explicitly. */
 private fun importGlbToPrivateStorage(context: Context, uri: Uri): Result<String> = runCatching {
-    val displayName = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-        ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-        .orEmpty()
+    val metadata = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)
+    val (displayName, declaredSize) = metadata?.use { cursor ->
+        if (cursor.moveToFirst()) {
+            val name = cursor.getString(0).orEmpty()
+            val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+            name to if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex) else -1L
+        } else "" to -1L
+    } ?: ("" to -1L)
     require(displayName.endsWith(".glb", ignoreCase = true)) {
         "الصيغة المدعومة حالياً GLB فقط؛ ملفات glTF ذات الموارد الخارجية تحتاج حزمة كاملة."
     }
 
+    require(declaredSize <= 100L * 1024L * 1024L || declaredSize < 0L) { "حجم النموذج يتجاوز الحد المحلي 100 MB." }
     val targetDir = File(context.filesDir, "models").apply { mkdirs() }
     val target = File(targetDir, "model_${System.currentTimeMillis()}.glb")
     val input = requireNotNull(context.contentResolver.openInputStream(uri)) { "تعذر فتح الملف المحدد." }
     input.use { source ->
         FileOutputStream(target).use { destination -> source.copyTo(destination) }
     }
-    require(target.length() >= 20L) { "الملف فارغ أو مبتور." }
+    require(target.length() in 20L..(100L * 1024L * 1024L)) { "الملف فارغ أو يتجاوز الحد المحلي 100 MB." }
+    require(declaredSize < 0L || declaredSize == target.length()) { "اكتمل نسخ الملف بحجم لا يطابق المصدر." }
     target.inputStream().use { stream ->
-        val header = ByteArray(4)
-        require(stream.read(header) == 4 && header.contentEquals(byteArrayOf(0x67, 0x6c, 0x54, 0x46))) {
-            "توقيع GLB غير صحيح."
-        }
+        val header = ByteArray(12)
+        require(stream.read(header) == header.size) { "ترويسة GLB ناقصة." }
+        val view = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+        require(header.copyOfRange(0, 4).contentEquals(byteArrayOf(0x67, 0x6c, 0x54, 0x46))) { "توقيع GLB غير صحيح." }
+        require(view.getInt(4) == 2) { "إصدار GLB غير مدعوم؛ المطلوب الإصدار 2." }
+        require(view.getInt(8).toLong() == target.length()) { "طول GLB المعلن لا يطابق حجم الملف." }
     }
     Uri.fromFile(target).toString()
 }
