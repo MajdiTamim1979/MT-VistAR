@@ -34,8 +34,12 @@ class NewtonianInteractionEngineTest {
     @Test fun integrationClampsLargeDeltaAndNeverReversesDampingVelocity() {
         val body = engine.step(BodyState(vx = 10f, vy = -4f), 5f)
         assertEquals(0.5f, body.x, 0.0001f)
-        assertEquals(0f, body.vx, 0.0001f)
-        assertEquals(0f, body.vy, 0.0001f)
+        // A five-second input is bounded to 50 ms; damping is applied once
+        // after position integration, so velocity is reduced but not erased.
+        assertEquals(9.1f, body.vx, 0.0001f)
+        assertEquals(-3.64f, body.vy, 0.0001f)
         assertTrue(body.x.isFinite())
+        assertTrue(body.vx * 10f > 0f)
+        assertTrue(body.vy * -4f > 0f)
     }
 }
