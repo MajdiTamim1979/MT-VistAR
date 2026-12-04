@@ -1,5 +1,10 @@
 package com.mtproducts.mtvistar.ui
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +35,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,6 +66,15 @@ fun MTVistApp(
     var selectedTab by remember { mutableStateOf("Home") }
     var status by remember { mutableStateOf("اختر نموذج GLB لبدء العرض ثلاثي الأبعاد.") }
     var selectedFood by remember { mutableStateOf("🍎") }
+    var modelLocation by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            modelLocation = uri.toString()
+            status = "تم اختيار ملف النموذج. جارٍ تحميله بواسطة Filament."
+        }
+    }
 
     MaterialTheme {
         Surface(
@@ -111,13 +126,22 @@ fun MTVistApp(
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF091A35)),
                     border = androidx.compose.foundation.BorderStroke(1.dp, Cyan.copy(alpha = 0.7f))
                 ) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Default.ViewInAr, contentDescription = null, tint = Cyan, modifier = Modifier.size(52.dp))
-                            Spacer(Modifier.height(8.dp))
-                            Text("3D / AR VIEWPORT", color = Color.White, fontWeight = FontWeight.Bold)
-                            Text("لا يوجد نموذج محمّل بعد", color = Color(0xFFB7C9E8), fontSize = 13.sp)
-                            Text("استيراد GLB / glTF لعرض المجسم الحقيقي", color = Cyan, fontSize = 12.sp)
+                    Box(Modifier.fillMaxSize()) {
+                        SceneViewport(modelLocation = modelLocation, modifier = Modifier.fillMaxSize())
+                        if (modelLocation == null) {
+                            Column(
+                                modifier = Modifier.align(Alignment.Center),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(Icons.Default.ViewInAr, contentDescription = null, tint = Cyan, modifier = Modifier.size(48.dp))
+                                Spacer(Modifier.height(6.dp))
+                                Text("3D / AR VIEWPORT", color = Color.White, fontWeight = FontWeight.Bold)
+                                Text("استورد نموذج GLB / glTF لعرضه فعلياً", color = Color(0xFFB7C9E8), fontSize = 12.sp)
+                                Spacer(Modifier.height(8.dp))
+                                OutlinedButton(onClick = { modelPicker.launch(arrayOf("*/*")) }) {
+                                    Text("استيراد نموذج ثلاثي الأبعاد")
+                                }
+                            }
                         }
                     }
                 }
