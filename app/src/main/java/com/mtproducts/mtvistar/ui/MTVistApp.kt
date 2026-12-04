@@ -70,7 +70,7 @@ fun MTVistApp(
     var status by remember { mutableStateOf("استورد ملف GLB لعرض مجسم ثلاثي الأبعاد حقيقي.") }
     var selectedFood by remember { mutableStateOf("🍎") }
     val modelPrefs = remember(context) { context.getSharedPreferences("mt_vist_models", Context.MODE_PRIVATE) }
-    var modelLocation by remember { mutableStateOf(modelPrefs.getString("last_model_uri", null)) }
+    var modelLocation by remember { mutableStateOf(modelPrefs.getString("last_model_uri", "models/mtvistar_raptor.glb").takeUnless { it == "__none__" }) }
     var showAr by remember { mutableStateOf(false) }
     var isImporting by remember { mutableStateOf(false) }
 
@@ -163,7 +163,7 @@ fun MTVistApp(
                     OutlinedButton(
                         onClick = {
                             modelLocation = null
-                            modelPrefs.edit().remove("last_model_uri").apply()
+                            modelPrefs.edit().putString("last_model_uri", "__none__").apply()
                             showAr = false
                             status = "تم إلغاء النموذج من المشهد."
                         },
