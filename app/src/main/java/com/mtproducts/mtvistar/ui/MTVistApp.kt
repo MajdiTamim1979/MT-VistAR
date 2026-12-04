@@ -43,10 +43,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mtproducts.mtvistar.OrientationMode
 import com.mtproducts.mtvistar.audio.EntitySoundEngine
+import com.mtproducts.mtvistar.model.GlbValidator
 import java.io.File
 import java.io.FileOutputStream
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -250,15 +249,11 @@ private fun importGlbToPrivateStorage(context: Context, uri: Uri): Result<String
     input.use { source ->
         FileOutputStream(target).use { destination -> source.copyTo(destination) }
     }
-    require(target.length() in 20L..(100L * 1024L * 1024L)) { "الملف فارغ أو يتجاوز الحد المحلي 100 MB." }
-    require(declaredSize < 0L || declaredSize == target.length()) { "اكتمل نسخ الملف بحجم لا يطابق المصدر." }
-    target.inputStream().use { stream ->
-        val header = ByteArray(12)
-        require(stream.read(header) == header.size) { "ترويسة GLB ناقصة." }
-        val view = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
-        require(header.copyOfRange(0, 4).contentEquals(byteArrayOf(0x67, 0x6c, 0x54, 0x46))) { "توقيع GLB غير صحيح." }
-        require(view.getInt(4) == 2) { "إصدار GLB غير مدعوم؛ المطلوب الإصدار 2." }
-        require(view.getInt(8).toLong() == target.length()) { "طول GLB المعلن لا يطابق حجم الملف." }
+    try {
+        GlbValidator.validate(target, declaredSize)
+    } catch (error: Throwable) {
+        target.delete()
+        throw error
     }
     Uri.fromFile(target).toString()
 }
