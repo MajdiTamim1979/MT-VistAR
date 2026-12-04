@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.lifecycleScope
+import com.mtproducts.mtvistar.ui.MTVistApp
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
