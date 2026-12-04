@@ -208,5 +208,5 @@ private fun importGlbToPrivateStorage(context: Context, uri: Uri): Result<String
             "توقيع GLB غير صحيح."
         }
     }
-    target.absolutePath
+    Uri.fromFile(target).toString()
 }
