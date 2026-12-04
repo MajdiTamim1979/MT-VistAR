@@ -72,6 +72,7 @@ fun MTVistApp(
     val modelPrefs = remember(context) { context.getSharedPreferences("mt_vist_models", Context.MODE_PRIVATE) }
     var modelLocation by remember { mutableStateOf(modelPrefs.getString("last_model_uri", "models/mtvistar_raptor.glb").takeUnless { it == "__none__" }) }
     var showAr by remember { mutableStateOf(false) }
+    var shakeToken by remember { mutableStateOf(0) }
     var isImporting by remember { mutableStateOf(false) }
 
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -124,9 +125,9 @@ fun MTVistApp(
                 ) {
                     Box(Modifier.fillMaxSize()) {
                         if (showAr) {
-                            ARViewport(modelLocation = modelLocation, modifier = Modifier.fillMaxSize())
+                            ARViewport(modelLocation = modelLocation, shakeToken = shakeToken, modifier = Modifier.fillMaxSize())
                         } else {
-                            SceneViewport(modelLocation = modelLocation, modifier = Modifier.fillMaxSize())
+                            SceneViewport(modelLocation = modelLocation, shakeToken = shakeToken, modifier = Modifier.fillMaxSize())
                         }
                         if (modelLocation == null && !showAr) {
                             Column(
@@ -198,9 +199,14 @@ fun MTVistApp(
                                     "💧" -> "water"
                                     else -> "cup"
                                 }
-                                val soundAction = if (action == "Feed" || action == "Drink") action.lowercase() else action.lowercase()
-                                val played = soundEngine.playEntitySound(entity, soundAction)
-                                status = if (played) "تم تشغيل مؤثر $action محلياً." else "المؤثر الصوتي $action غير جاهز بعد؛ أعد المحاولة بعد لحظة."
+                                val played = soundEngine.playEntitySound(entity, action.lowercase())
+                                if (action == "Shake") shakeToken += 1
+                                status = when {
+                                    action == "Shake" && played -> "تم تطبيق اندفاع نيوتن على المجسم وتشغيل الصوت."
+                                    action == "Shake" -> "تم تطبيق اندفاع نيوتن؛ المؤثر الصوتي غير جاهز بعد."
+                                    played -> "تم تشغيل مؤثر $action محلياً؛ حركة الفم والهيكل العظمي لم تُفعّل بعد."
+                                    else -> "المؤثر الصوتي $action غير جاهز بعد؛ أعد المحاولة بعد لحظة."
+                                }
                             },
                             modifier = Modifier.weight(1f)
                         ) {
