@@ -26,6 +26,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mtproducts.mtvistar.OrientationMode
+import com.mtproducts.mtvistar.audio.EntitySoundEngine
 import java.io.File
 import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +61,8 @@ fun MTVistApp(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val soundEngine = remember(context) { EntitySoundEngine(context) }
+    DisposableEffect(soundEngine) { onDispose { soundEngine.close() } }
     var selectedTab by remember { mutableStateOf("Home") }
     var status by remember { mutableStateOf("استورد ملف GLB لعرض مجسم ثلاثي الأبعاد حقيقي.") }
     var selectedFood by remember { mutableStateOf("🍎") }
@@ -166,10 +170,33 @@ fun MTVistApp(
                     }
                 }
 
-                Text("تفاعلات الكائن — تُفعّل بعد إضافة دعم الهيكل العظمي والصوت", color = Color(0xFFB7C9E8), fontSize = 11.sp)
+                Text("مؤثرات صوتية محلية؛ حركة الفم والهيكل العظمي لم تُفعّل بعد", color = Color(0xFFB7C9E8), fontSize = 11.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("🍓", "🍎", "🐟", "🥕", "🌾", "💧", "🥤").forEach { emoji ->
                         FilterChip(selected = selectedFood == emoji, onClick = { selectedFood = emoji }, label = { Text(emoji) })
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Feed", "Drink", "Shake", "Tickle", "Listen").forEach { action ->
+                        OutlinedButton(
+                            onClick = {
+                                val entity = when (selectedFood) {
+                                    "🍓" -> "strawberry"
+                                    "🍎" -> "apple"
+                                    "🐟" -> "fish"
+                                    "🥕" -> "carrot"
+                                    "🌾" -> "grain"
+                                    "💧" -> "water"
+                                    else -> "cup"
+                                }
+                                val soundAction = if (action == "Feed" || action == "Drink") action.lowercase() else action.lowercase()
+                                val played = soundEngine.playEntitySound(entity, soundAction)
+                                status = if (played) "تم تشغيل مؤثر $action محلياً." else "المؤثر الصوتي $action غير جاهز بعد؛ أعد المحاولة بعد لحظة."
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(action, fontSize = 10.sp)
+                        }
                     }
                 }
             }
