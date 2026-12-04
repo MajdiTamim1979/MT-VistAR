@@ -54,7 +54,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.datastore:datastore-preferences:1.1.2")
 
-    // SceneView 2.3.0 is the compatible generation for Kotlin 2.0 / JVM 17.
+    // SceneView 4.18.0 is pinned for the AGP 8.x / Kotlin 2.2 / JVM 21 toolchain.
     implementation("io.github.sceneview:sceneview:4.18.0")
     implementation("io.github.sceneview:arsceneview:4.18.0")
 
