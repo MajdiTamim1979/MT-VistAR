@@ -26,7 +26,7 @@ import io.github.sceneview.ar.arcore.createAnchorOrNull
 import io.github.sceneview.ar.arcore.getUpdatedPlanes
 import io.github.sceneview.math.Position
 import io.github.sceneview.math.Rotation
-import io.github.sceneview.rememberCameraNode
+import io.github.sceneview.ar.rememberARCameraNode
 import io.github.sceneview.rememberEngine
 import io.github.sceneview.rememberModelInstance
 import io.github.sceneview.rememberModelLoader
@@ -93,7 +93,7 @@ fun ARViewport(
             modifier = Modifier.fillMaxSize(),
             engine = engine,
             modelLoader = modelLoader,
-            cameraNode = rememberCameraNode(engine),
+            cameraNode = rememberARCameraNode(engine),
             planeRenderer = true,
             onSessionUpdated = { _, frame ->
                 if (anchor == null) {
