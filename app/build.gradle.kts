@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.mtproducts.mtvistar"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.mtproducts.mtvistar"
@@ -18,12 +18,12 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
 
     kotlinOptions {
-        jvmTarget = "17"
+        jvmTarget = "21"
     }
 
     buildFeatures {
@@ -55,8 +55,8 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.2")
 
     // SceneView 2.3.0 is the compatible generation for Kotlin 2.0 / JVM 17.
-    implementation("io.github.sceneview:sceneview:2.3.0")
-    implementation("io.github.sceneview:arsceneview:2.3.0")
+    implementation("io.github.sceneview:sceneview:4.18.0")
+    implementation("io.github.sceneview:arsceneview:4.18.0")
 
     val cameraX = "1.4.1"
     implementation("androidx.camera:camera-core:$cameraX")
