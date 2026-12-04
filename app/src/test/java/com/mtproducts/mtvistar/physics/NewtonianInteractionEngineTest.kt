@@ -1,6 +1,7 @@
 package com.mtproducts.mtvistar.physics
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NewtonianInteractionEngineTest {
@@ -14,17 +15,27 @@ class NewtonianInteractionEngineTest {
     }
 
     @Test fun torqueUsesRotationalInertia() {
-        val body = engine.applyNewtonImpulse(
-            BodyState(inertia = 0.5f),
-            Impulse(0f, 0f, torqueNewtonMeterSeconds = 1f)
-        )
+        val body = engine.applyNewtonImpulse(BodyState(inertia = 0.5f), Impulse(0f, 0f, 1f))
         assertEquals(2f, body.angularVelocity, 0.0001f)
     }
 
     @Test fun integrationAdvancesPositionAndRotation() {
-        val start = BodyState(vx = 2f, angularVelocity = 1f)
-        val next = engine.step(start, 0.02f)
+        val next = engine.step(BodyState(vx = 2f, angularVelocity = 1f), 0.02f)
         assertEquals(0.04f, next.x, 0.0001f)
         assertEquals(0.02f, next.rotationRadians, 0.0001f)
+    }
+
+    @Test fun negativeMassAndInertiaAreClampedToStableMinimums() {
+        val body = engine.applyNewtonImpulse(BodyState(massKg = -2f, inertia = 0f), Impulse(0.1f, 0f, 0.02f))
+        assertEquals(2f, body.vx, 0.0001f)
+        assertEquals(1f, body.angularVelocity, 0.0001f)
+    }
+
+    @Test fun integrationClampsLargeDeltaAndNeverReversesDampingVelocity() {
+        val body = engine.step(BodyState(vx = 10f, vy = -4f), 5f)
+        assertEquals(0.5f, body.x, 0.0001f)
+        assertEquals(0f, body.vx, 0.0001f)
+        assertEquals(0f, body.vy, 0.0001f)
+        assertTrue(body.x.isFinite())
     }
 }
