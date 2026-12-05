@@ -6,6 +6,10 @@ on:
     branches:
       - release/auto-signed-apk
 
+concurrency:
+  group: mt-vistar-release-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
