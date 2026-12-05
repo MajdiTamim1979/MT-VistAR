@@ -15,6 +15,7 @@ kotlin {
 android {
     namespace = "com.mtproducts.mtvistar"
     compileSdk = 36
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.mtproducts.mtvistar"
@@ -23,6 +24,36 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        externalNativeBuild {
+            cmake {
+                cppFlags += "-std=c++17"
+                arguments += listOf("-DANDROID_STL=c++_static")
+            }
+        }
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+    }
+
+    signingConfigs {
+        create("ciRelease") {
+            val ks = System.getenv("MTVISTAR_KEYSTORE")
+            val storePass = System.getenv("MTVISTAR_STORE_PASSWORD")
+            val alias = System.getenv("MTVISTAR_KEY_ALIAS")
+            val keyPass = System.getenv("MTVISTAR_KEY_PASSWORD")
+            if (!ks.isNullOrBlank() && !storePass.isNullOrBlank() &&
+                !alias.isNullOrBlank() && !keyPass.isNullOrBlank()) {
+                storeFile = file(ks)
+                storePassword = storePass
+                keyAlias = alias
+                keyPassword = keyPass
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("ciRelease")
+            isMinifyEnabled = false
+        }
     }
 
     compileOptions {
@@ -33,6 +64,14 @@ android {
     buildFeatures {
         compose = true
     }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+
 
     androidResources {
         noCompress += listOf("glb", "gltf", "bin", "wav")
@@ -57,23 +96,18 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.datastore:datastore-preferences:1.1.2")
-
-    // SceneView 4.18.0 is pinned for the AGP 8.x / Kotlin 2.2 / JVM 21 toolchain.
     implementation("io.github.sceneview:sceneview:4.18.0")
     implementation("io.github.sceneview:arsceneview:4.18.0")
-
     val cameraX = "1.4.1"
     implementation("androidx.camera:camera-core:$cameraX")
     implementation("androidx.camera:camera-camera2:$cameraX")
     implementation("androidx.camera:camera-lifecycle:$cameraX")
     implementation("androidx.camera:camera-video:$cameraX")
     implementation("androidx.camera:camera-view:$cameraX")
-
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
     implementation("androidx.media3:media3-effect:1.5.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
-
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
