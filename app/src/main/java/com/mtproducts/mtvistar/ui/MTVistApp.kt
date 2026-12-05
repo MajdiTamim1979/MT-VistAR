@@ -50,6 +50,7 @@ import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.zip.ZipInputStream
 
 private val Navy = Color(0xFF07152F)
 private val Panel = Color(0xFF10264B)
@@ -67,7 +68,7 @@ fun MTVistApp(
     val soundEngine = remember(context) { EntitySoundEngine(context) }
     DisposableEffect(soundEngine) { onDispose { soundEngine.close() } }
     var selectedTab by remember { mutableStateOf("Home") }
-    var status by remember { mutableStateOf("استورد ملف GLB لعرض مجسم ثلاثي الأبعاد حقيقي.") }
+    var status by remember { mutableStateOf("استورد GLB أو FBX أو OBJ أو حزمة ZIP لعرض مجسم ثلاثي الأبعاد.") }
     var selectedFood by remember { mutableStateOf("🍎") }
     val modelPrefs = remember(context) { context.getSharedPreferences("mt_vist_models", Context.MODE_PRIVATE) }
     var modelLocation by remember { mutableStateOf(modelPrefs.getString("last_model_uri", "models/mtvistar_raptor.glb").takeUnless { it == "__none__" }) }
@@ -80,11 +81,11 @@ fun MTVistApp(
             scope.launch {
                 isImporting = true
                 status = "جارٍ التحقق من ملف النموذج..."
-                val result = withContext(Dispatchers.IO) { importGlbToPrivateStorage(context, uri) }
+                val result = withContext(Dispatchers.IO) { importModelToPrivateStorage(context, uri) }
                 modelLocation = result.getOrNull()
                 modelLocation?.let { modelPrefs.edit().putString("last_model_uri", it).apply() }
                 status = result.fold(
-                    onSuccess = { "تم استيراد GLB. اسحب بإصبعك للتدوير واستخدم القرص للتكبير." },
+                    onSuccess = { "تم استيراد نموذج. اسحب بإصبعك للتدوير واستخدم القرص للتكبير." },
                     onFailure = { "تعذر استيراد النموذج: ${it.message ?: "ملف غير صالح"}" }
                 )
                 isImporting = false
@@ -137,7 +138,7 @@ fun MTVistApp(
                             ) {
                                 Text("◇", color = Cyan, fontSize = 48.sp)
                                 Text("3D / AR VIEWPORT", color = Color.White, fontWeight = FontWeight.Bold)
-                                Text("استورد ملف GLB مستقل لعرضه بمحرك Filament", color = Color(0xFFB7C9E8), fontSize = 12.sp)
+                                Text("استورد GLB أو FBX أو OBJ أو ZIP يضم ملفات MTL والخامات", color = Color(0xFFB7C9E8), fontSize = 12.sp)
                                 Button(onClick = { modelPicker.launch(arrayOf("*/*")) }, enabled = !isImporting) {
                                     Text(if (isImporting) "جارٍ الاستيراد..." else "استيراد نموذج GLB")
                                 }
@@ -230,7 +231,7 @@ private fun CategoryPill(label: String, modifier: Modifier = Modifier) {
 }
 
 /** Imports self-contained binary glTF only. External-resource .gltf is rejected explicitly. */
-private fun importGlbToPrivateStorage(context: Context, uri: Uri): Result<String> = runCatching {
+private fun importModelToPrivateStorage(context: Context, uri: Uri): Result<String> = runCatching {
     val metadata = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)
     val (displayName, declaredSize) = metadata?.use { cursor ->
         if (cursor.moveToFirst()) {
@@ -240,33 +241,67 @@ private fun importGlbToPrivateStorage(context: Context, uri: Uri): Result<String
         } else "" to -1L
     } ?: ("" to -1L)
     val extension = displayName.substringAfterLast('.', "").lowercase()
-    require(extension == "glb" || extension in NativeAssimpConverter.supportedFormats) {
-        "صيغة الملف غير مدعومة بواسطة محرك Assimp."
+    require(extension == "glb" || extension == "zip" || extension in NativeAssimpConverter.supportedFormats) {
+        "الصيغ المدعومة: GLB وFBX وOBJ وDAE وSTL وPLY و3DS، أو ZIP يحوي النموذج ومواده."
     }
     require(declaredSize <= 100L * 1024L * 1024L || declaredSize < 0L) { "حجم النموذج يتجاوز الحد المحلي 100 MB." }
     val targetDir = File(context.filesDir, "models").apply { mkdirs() }
     val stamp = System.currentTimeMillis()
     val target = File(targetDir, "model_$stamp.glb")
     val sourceFile = File(targetDir, "source_$stamp.$extension")
+    val staging = File(targetDir, "package_$stamp").apply { mkdirs() }
     try {
         val input = requireNotNull(context.contentResolver.openInputStream(uri)) { "تعذر فتح الملف المحدد." }
-        input.use { source ->
-            FileOutputStream(sourceFile).use { destination ->
-                val buffer = ByteArray(64 * 1024)
-                var total = 0L
+        if (extension == "zip") {
+            var expanded = 0L
+            var modelFiles = 0
+            ZipInputStream(input).use { zip ->
                 while (true) {
-                    val count = source.read(buffer)
-                    if (count < 0) break
-                    total += count
-                    require(total <= 100L * 1024L * 1024L) { "حجم النموذج يتجاوز الحد المحلي 100 MB." }
-                    destination.write(buffer, 0, count)
+                    val entry = zip.nextEntry ?: break
+                    if (!entry.isDirectory) {
+                        val destination = File(staging, entry.name)
+                        val rootPath = staging.canonicalPath + File.separator
+                        require(destination.canonicalPath.startsWith(rootPath)) { "أرشيف ZIP يحتوي مساراً غير آمن." }
+                        destination.parentFile?.mkdirs()
+                        FileOutputStream(destination).use { output ->
+                            val buffer = ByteArray(32 * 1024)
+                            while (true) {
+                                val count = zip.read(buffer)
+                                if (count < 0) break
+                                expanded += count
+                                require(expanded <= 100L * 1024L * 1024L) { "محتوى ZIP يتجاوز 100 MB بعد فك الضغط." }
+                                output.write(buffer, 0, count)
+                            }
+                        }
+                        if (destination.extension.lowercase() in NativeAssimpConverter.supportedFormats) modelFiles++
+                    }
+                    zip.closeEntry()
+                }
+            }
+            require(modelFiles == 1) { "يجب أن يحتوي ZIP على ملف نموذج رئيسي واحد فقط مع ملفات MTL والخامات التابعة." }
+        } else {
+            input.use { source ->
+                FileOutputStream(sourceFile).use { destination ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= 100L * 1024L * 1024L) { "حجم النموذج يتجاوز الحد المحلي 100 MB." }
+                        destination.write(buffer, 0, count)
+                    }
                 }
             }
         }
+
         if (extension == "glb") {
             sourceFile.copyTo(target, overwrite = true)
         } else {
-            NativeAssimpConverter.convert(sourceFile.absolutePath, target.absolutePath)
+            val inputModel = if (extension == "zip") {
+                staging.walkTopDown().filter { it.isFile && it.extension.lowercase() in NativeAssimpConverter.supportedFormats }.single()
+            } else sourceFile
+            NativeAssimpConverter.convert(inputModel.absolutePath, target.absolutePath)
         }
         GlbValidator.validate(target)
     } catch (error: Throwable) {
@@ -274,6 +309,7 @@ private fun importGlbToPrivateStorage(context: Context, uri: Uri): Result<String
         throw error
     } finally {
         sourceFile.delete()
+        staging.deleteRecursively()
     }
     Uri.fromFile(target).toString()
 }
