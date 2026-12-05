@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import com.mtproducts.mtvistar.OrientationMode
 import com.mtproducts.mtvistar.audio.EntitySoundEngine
 import com.mtproducts.mtvistar.model.GlbValidator
+import com.mtproducts.mtvistar.model.NativeAssimpConverter
 import java.io.File
 import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
@@ -238,22 +239,41 @@ private fun importGlbToPrivateStorage(context: Context, uri: Uri): Result<String
             name to if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex) else -1L
         } else "" to -1L
     } ?: ("" to -1L)
-    require(displayName.endsWith(".glb", ignoreCase = true)) {
-        "الصيغة المدعومة حالياً GLB فقط؛ ملفات glTF ذات الموارد الخارجية تحتاج حزمة كاملة."
+    val extension = displayName.substringAfterLast('.', "").lowercase()
+    require(extension == "glb" || extension in NativeAssimpConverter.supportedFormats) {
+        "صيغة الملف غير مدعومة بواسطة محرك Assimp."
     }
-
     require(declaredSize <= 100L * 1024L * 1024L || declaredSize < 0L) { "حجم النموذج يتجاوز الحد المحلي 100 MB." }
     val targetDir = File(context.filesDir, "models").apply { mkdirs() }
-    val target = File(targetDir, "model_${System.currentTimeMillis()}.glb")
-    val input = requireNotNull(context.contentResolver.openInputStream(uri)) { "تعذر فتح الملف المحدد." }
-    input.use { source ->
-        FileOutputStream(target).use { destination -> source.copyTo(destination) }
-    }
+    val stamp = System.currentTimeMillis()
+    val target = File(targetDir, "model_$stamp.glb")
+    val sourceFile = File(targetDir, "source_$stamp.$extension")
     try {
-        GlbValidator.validate(target, declaredSize)
+        val input = requireNotNull(context.contentResolver.openInputStream(uri)) { "تعذر فتح الملف المحدد." }
+        input.use { source ->
+            FileOutputStream(sourceFile).use { destination ->
+                val buffer = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val count = source.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= 100L * 1024L * 1024L) { "حجم النموذج يتجاوز الحد المحلي 100 MB." }
+                    destination.write(buffer, 0, count)
+                }
+            }
+        }
+        if (extension == "glb") {
+            sourceFile.copyTo(target, overwrite = true)
+        } else {
+            NativeAssimpConverter.convert(sourceFile.absolutePath, target.absolutePath)
+        }
+        GlbValidator.validate(target)
     } catch (error: Throwable) {
         target.delete()
         throw error
+    } finally {
+        sourceFile.delete()
     }
     Uri.fromFile(target).toString()
 }
